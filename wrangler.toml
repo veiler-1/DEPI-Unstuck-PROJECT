@@ -1,0 +1,7 @@
+# Cloudflare Pages — frontend
+name = "unstuck"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "dist"
+
+# Set these in the Cloudflare dashboard (Pages > unstuck > Settings > Variables),
+# not in this file: BACKEND_URL=https://your-backend.example.com  N8N_URL=https://your-n8n.example.com

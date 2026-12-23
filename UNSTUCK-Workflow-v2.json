@@ -1,0 +1,668 @@
+{
+  "name": "UNSTUCK – Unified Platform Workflow v2 (Hardened)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## UNSTUCK v2 — اقرأ قبل التفعيل\n\n**مسار CV:** Webhook → تحقق من الإيميل والملف → `/api/cv/upload` (هو اللي بيحفظ البروفايل وبيبعت إيميل المطابقة مرة واحدة) → جلب الترتيب فقط → رد.\n\nاتشال من الورك فلو عمدًا: `update-skills` وإيميل n8n الإضافي، لأنهم كانوا بيسببوا حفظًا مكررًا وإيميلات مكررة لنفس الرفعة.\n\n**مسار الجدولة:** كل 6 ساعات → فحص صحة الـ API → تشغيل الكواشط → فحص `success` فعليًا → جلب الوظائف والتحليلات → تدقيق (تكرار/بيانات ناقصة/حداثة) → ملخص صادق SUCCESS / PARTIAL / FAILED.\n\n**إعدادات اختيارية (Environment variables في n8n):**\n- `UNSTUCK_API_BASE_URL` — الافتراضي `http://host.docker.internal:8000`\n- `UNSTUCK_MATCH_THRESHOLD` — الافتراضي `75`\n\nفعّل الورك فلو بعد اختباره، وعطّل النسخة القديمة عشان نفس الـ webhook ما يتعارضش.",
+        "height": 420,
+        "width": 560,
+        "color": 4
+      },
+      "id": "6012f094-a13e-4c5a-81e1-c84eed9c512f",
+      "name": "Note: How v2 works",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -820,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## تحذير\n\nالنسخة القديمة اللي في `Scraping/scraper/Scrapers/n8n_workflow.json` **ما تستخدمهاش**: التشغيل المجدول فيها بيكمل بعد الكشط بسيرة ذاتية تجريبية وهمية، وبيحفظ بروفايل وهمي، وممكن يبعت إيميل. النسخة دي (v2) مبنية على نسخة الجذر الأحدث والأصح، مع تقويتها.",
+        "height": 220,
+        "width": 560,
+        "color": 2
+      },
+      "id": "1c72fa4e-a54a-41f9-8657-954fb399f4f2",
+      "name": "Note: Do not use old copy",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -180,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cv-upload",
+        "options": {
+          "binaryData": true,
+          "allowedOrigins": "*"
+        },
+        "responseMode": "responseNode"
+      },
+      "id": "c535c8b3-2087-46c1-9b78-8778bbe309fb",
+      "name": "Webhook Trigger (CV Upload)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        -820,
+        -120
+      ],
+      "webhookId": "54812fe2-b051-4709-9fbb-cce3411ee625"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Validate first, call the API only with a real file + a real email.\n// No invented emails/names: bad input gets a 400 instead of polluting the DB.\nconst item = $input.first();\nconst bin = item.binary || {};\nconst primary = bin.file || bin.data || (Object.keys(bin).length ? bin[Object.keys(bin)[0]] : null);\nconst body = (item.json && item.json.body) || {};\nconst query = (item.json && item.json.query) || {};\nconst email = String(query.email || body.email || item.json.email || '').trim().toLowerCase();\nconst fullName = String(query.full_name || query.name || body.full_name || body.name || item.json.full_name || '').trim().slice(0, 100);\nconst fileName = (primary && (primary.fileName || primary.filename)) || '';\nconst mimeType = (primary && primary.mimeType) || '';\nconst fileSize = primary && primary.fileSize ? Number(primary.fileSize) : null;\nconst ext = fileName.toLowerCase().split('.').pop();\nconst errors = [];\nif (!primary) errors.push('No CV file was uploaded (expected form field \"file\" or \"data\").');\nif (primary && fileName && !['pdf','docx','txt'].includes(ext)) errors.push('Unsupported CV type: .' + ext + ' (allowed: pdf, docx, txt).');\nif (fileSize && fileSize > 10 * 1024 * 1024) errors.push('CV file is larger than 10 MB.');\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) errors.push('A valid email is required so the profile and match alerts go to the right person.');\nconst apiBaseUrl = String($env.UNSTUCK_API_BASE_URL || 'http://host.docker.internal:8000').replace(/\\/+$/, '');\nlet matchThreshold = Number($env.UNSTUCK_MATCH_THRESHOLD || 75);\nif (!Number.isFinite(matchThreshold)) matchThreshold = 75;\nmatchThreshold = Math.min(100, Math.max(0, matchThreshold));\nconst valid = errors.length === 0;\nreturn [{\n  json: {\n    valid, errors, email, full_name: fullName,\n    has_file: Boolean(primary), file_name: fileName || null, mime_type: mimeType || null,\n    apiBaseUrl, matchThreshold,\n    request_id: 'cv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)\n  },\n  binary: valid ? { data: primary } : {}\n}];\n"
+      },
+      "id": "70d02472-7c9c-4007-9e29-61a782086a79",
+      "name": "Validate & Normalize CV",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "94b5bb25-2216-4126-b4c9-f81cc680b834",
+              "leftValue": "={{ String($json.valid) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "298fc3de-f2e2-40ab-b403-2f3e7a5c055e",
+      "name": "Is CV Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: 'INVALID_CV_REQUEST', message: 'The CV upload was rejected before processing.', details: $json.errors, request_id: $json.request_id }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "6faf4e20-1e93-4ab3-a19f-7b788cc1f39f",
+      "name": "Respond: Invalid Request (400)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.apiBaseUrl + '/api/cv/upload?email=' + encodeURIComponent($json.email) + '&full_name=' + encodeURIComponent($json.full_name || '') }}",
+        "options": {
+          "timeout": 120000
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data"
+      },
+      "id": "803d5421-1c8b-49be-be6e-0532c0ed1ae9",
+      "name": "Extract Skills from CV (AI & Parser)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -80,
+        -220
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst inp = $input.first().json || {};\nlet prev = {};\ntry { prev = $('Validate & Normalize CV').first().json || {}; } catch (e) {}\nconst detail = String((inp.error && inp.error.message) || inp.message || inp.detail || 'Backend CV processing failed.').slice(0, 500);\nreturn [{ json: {\n  success: false, error: 'CV_PROCESSING_FAILED',\n  message: 'We could not process this CV right now. Please try again in a few minutes.',\n  detail, request_id: prev.request_id || null\n}}];\n"
+      },
+      "id": "be1b4fb7-17bc-4161-9b6b-5ec279c1a406",
+      "name": "Prepare CV Error Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "1ca6f9da-2321-484c-8288-6cab1aded8ae",
+      "name": "Respond: CV Processing Failed (502)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Honest formatting: filter/dedupe/sort real matches, invent nothing.\nconst cv = $input.first().json || {};\nconst prev = $('Validate & Normalize CV').first().json || {};\nconst threshold = prev.matchThreshold ?? 75;\nconst seenSkill = new Set(); const skills = [];\nfor (const s of (Array.isArray(cv.skills) ? cv.skills : [])) {\n  const v = String(s || '').trim(); const k = v.toLowerCase();\n  if (v && !seenSkill.has(k)) { seenSkill.add(k); skills.push(v); }\n  if (skills.length >= 50) break;\n}\nconst rawJobs = Array.isArray(cv.high_score_jobs) ? cv.high_score_jobs : [];\nconst seenJob = new Set(); const jobs = [];\nfor (const j of rawJobs) {\n  const score = Number(j.match_score ?? j.score);\n  if (!Number.isFinite(score) || score < threshold) continue;\n  const url = /^https?:\\/\\//i.test(j.url || '') ? j.url : null;\n  const key = (url || ((j.platform || '') + '|' + (j.title || ''))).toLowerCase();\n  if (!j.title || seenJob.has(key)) continue;\n  seenJob.add(key);\n  jobs.push({\n    id: j.id ?? null, title: j.title, platform: j.platform || null,\n    platform_key: j.platform_key || null, url,\n    price: j.price || null, duration: j.duration || null,\n    match_score: score,\n    matched_skills: Array.isArray(j.matched_skills) ? j.matched_skills.slice(0, 10) : [],\n    brief: String(j.brief || j.description || '').slice(0, 300),\n    published_at: j.published_at || j.publish_date || null\n  });\n}\njobs.sort((a, b) => b.match_score - a.match_score);\nconst metrics = cv.metrics || {};\nconst warnings = [];\nif (!skills.length) warnings.push('No skills were extracted from this CV.');\nif (cv.success === false) warnings.push('Backend reported success=false for CV processing.');\nreturn [{ json: {\n  apiBaseUrl: prev.apiBaseUrl, request_id: prev.request_id, matchThreshold: threshold,\n  user: {\n    name: cv.name || cv.candidate_name || prev.full_name || null,\n    email: cv.email || cv.candidate_email || prev.email,\n    title: cv.professional_title || null,\n    experience_level: cv.experience_level || null,\n    summary: cv.summary || '',\n    skills, total_skills: skills.length, alertThreshold: threshold,\n    rank_score: metrics.total_score ?? null, badge: metrics.badge || null,\n    updatedAt: new Date().toISOString()\n  },\n  jobs: jobs.slice(0, 10),\n  totalMatches: cv.matched_jobs_count ?? jobs.length,\n  highScoreMatches: jobs.length,\n  filename: cv.filename || prev.file_name || null,\n  extraction_source: cv.extraction_source || null,\n  // /api/cv/upload already saved the profile and queued ONE match email.\n  email_queued: Boolean(prev.email),\n  warnings\n}}];\n"
+      },
+      "id": "10a7b6a9-9bca-4361-bcc4-de986ec62cce",
+      "name": "Format Profile & Matches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.apiBaseUrl + '/api/user/rank?email=' + encodeURIComponent($json.user.email) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "f36b8f34-b2be-434f-92d5-bf395d841d40",
+      "name": "Get Live Rank (Optional)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        400,
+        -220
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rankRes = $input.first().json || {};\nconst prev = $('Format Profile & Matches').first().json || {};\nconst user = { ...(prev.user || {}) };\nconst rankInfo = rankRes.rank_info || {};\nif (rankInfo.rank != null) user.rank = rankInfo.rank;\nif (rankInfo.total_users != null) user.total_users = rankInfo.total_users;\nif (rankInfo.total_score != null) user.rank_score = rankInfo.total_score;\nif (rankInfo.badge) user.badge = rankInfo.badge;\nconst warnings = [...(prev.warnings || [])];\nif (!rankRes.rank_info) warnings.push('Live rank could not be loaded; profile and matches are still valid.');\nreturn [{ json: {\n  success: true,\n  message: 'CV processed. Skills saved and matched jobs prepared; one match email was queued by the backend.',\n  request_id: prev.request_id,\n  user, skills: user.skills || [], name: user.name,\n  professional_title: user.title, experience_level: user.experience_level,\n  summary: user.summary,\n  matches_found: prev.highScoreMatches, high_match_count: prev.highScoreMatches,\n  total_scraped_matches: prev.totalMatches,\n  top_jobs: (prev.jobs || []).slice(0, 5),\n  email_queued: prev.email_queued,\n  email_notified: prev.email_queued, // legacy field: queued, not delivery-confirmed\n  filename: prev.filename, extraction_source: prev.extraction_source,\n  warnings\n}}];\n"
+      },
+      "id": "84ad45b4-129f-408c-91ce-97d2e3269b0c",
+      "name": "Prepare Webhook Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "060fa386-b4a7-4be2-a84b-d8421113093f",
+      "name": "Respond to Webhook (Success)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ff369a1a-0e95-4b2c-bcac-3b0f81326c98",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -820,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "e8893590-2db6-4c68-8501-e7b5ef60199a",
+      "name": "Schedule Trigger (كل 6 ساعات)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -820,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst apiBaseUrl = String($env.UNSTUCK_API_BASE_URL || 'http://host.docker.internal:8000').replace(/\\/+$/, '');\nreturn [{ json: {\n  apiBaseUrl,\n  run_id: 'scrape-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),\n  started_at: new Date().toISOString(),\n  platforms: ['all']\n}}];\n"
+      },
+      "id": "9ee18745-1866-4acb-983f-4675b88f5141",
+      "name": "Pipeline Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.apiBaseUrl + '/api/status' }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "9283bca3-9886-45d4-b843-b8745e249e71",
+      "name": "Health Check (API Status)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -320,
+        520
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Pipeline Config').first().json.apiBaseUrl + '/api/scrape?wait=true' }}",
+        "options": {
+          "timeout": 300000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"platforms\": [\"all\"],\n  \"wait\": true\n}"
+      },
+      "id": "d7823e34-6554-46e4-bdd4-c00fc4fd028d",
+      "name": "1. Run Scrapers & Sync DB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -80,
+        520
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "3572db35-5a50-41c0-b63f-386751087ae9",
+              "leftValue": "={{ String($json.success) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0693dac6-1db4-4eb9-b48a-f1a82aa7fefc",
+      "name": "Was Scrape Successful?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        160,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Pipeline Config').first().json.apiBaseUrl + '/api/jobs?limit=1000&offset=0' }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "b2e8906e-d4a4-4deb-909d-e9a075747df1",
+      "name": "2. Fetch Unified Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        400,
+        520
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Pipeline Config').first().json.apiBaseUrl + '/api/jobs/analytics' }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "b74e3fb3-93a0-448a-a7e2-30643f3821fa",
+      "name": "3. Get Market Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        640,
+        520
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Aggregate audit instead of emitting up to 1000 job items into execution data.\n// No invented price/duration/platform/date: missing stays null and is counted.\nconst fetchRes = $('2. Fetch Unified Jobs').first().json || {};\nconst analytics = $input.first().json || {};\nconst raw = Array.isArray(fetchRes.jobs) ? fetchRes.jobs : (Array.isArray(fetchRes.projects) ? fetchRes.projects : []);\nconst seen = new Set(); const jobs = [];\nlet duplicates = 0, droppedNoTitle = 0, missingUrl = 0, missingPrice = 0, missingDate = 0;\nconst perPlatform = {};\nlet newest = null, fresh24h = 0;\nconst now = Date.now();\nfor (const j of raw) {\n  if (!j || !j.title) { droppedNoTitle++; continue; }\n  const url = /^https?:\\/\\//i.test(j.url || '') ? j.url : null;\n  const key = (url || ((j.platform_key || j.platform || '') + '|' + j.title)).toLowerCase();\n  if (seen.has(key)) { duplicates++; continue; }\n  seen.add(key);\n  if (!url) missingUrl++;\n  if (!j.price) missingPrice++;\n  const published = j.published_at || j.publish_date || null;\n  const t = published ? Date.parse(published) : NaN;\n  if (!Number.isFinite(t)) missingDate++;\n  else { if (!newest || t > newest) newest = t; if (now - t <= 24*3600*1000) fresh24h++; }\n  const pk = j.platform_key || j.platform || 'unknown';\n  perPlatform[pk] = (perPlatform[pk] || 0) + 1;\n  jobs.push({ title: j.title, platform: j.platform || null, platform_key: j.platform_key || null,\n    url, price: j.price || null, published_at: published });\n}\njobs.sort((a,b) => (Date.parse(b.published_at||0)||0) - (Date.parse(a.published_at||0)||0));\nreturn [{ json: {\n  audit: {\n    source: fetchRes.source || null,\n    total_reported: fetchRes.total ?? null,\n    fetched: raw.length, usable: jobs.length,\n    duplicates_removed: duplicates, dropped_no_title: droppedNoTitle,\n    missing_url: missingUrl, missing_price: missingPrice, missing_date: missingDate,\n    per_platform: perPlatform, fresh_last_24h: fresh24h,\n    newest_published_at: newest ? new Date(newest).toISOString() : null,\n    newest_age_hours: newest ? Math.round((now - newest) / 360000) / 10 : null\n  },\n  analytics_summary: analytics.summary || null,\n  platforms_distribution: analytics.platformShare || [],\n  top_demanded_skills: (analytics.mostRequestedSkills || []).slice(0, 6),\n  newest_jobs: jobs.slice(0, 5)\n}}];\n"
+      },
+      "id": "1665a33f-b2b9-4129-83a7-d7d8a2d5915e",
+      "name": "4. Normalize & Audit Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Honest final status. Reaching this node does NOT mean success.\nconst input = $input.first().json || {};\nconst get = (name) => { try { return $(name).first().json || null; } catch (e) { return null; } };\nconst config = get('Pipeline Config') || {};\nconst health = get('Health Check (API Status)');\nconst scrape = get('1. Run Scrapers & Sync DB');\nconst auditNode = get('4. Normalize & Audit Jobs');\nconst warnings = [];\nlet status = 'FAILED', stage = 'unknown';\nif (auditNode && auditNode.audit) {\n  const a = auditNode.audit;\n  stage = 'completed';\n  if (!a.usable) { status = 'FAILED'; warnings.push('Scrape finished but zero usable jobs were returned.'); }\n  else {\n    status = 'SUCCESS';\n    if (a.source && a.source !== 'postgresql') { status = 'PARTIAL'; warnings.push('Jobs came from ' + a.source + ' fallback, not PostgreSQL.'); }\n    if (!auditNode.analytics_summary) { status = 'PARTIAL'; warnings.push('Market analytics were unavailable.'); }\n    if (a.newest_age_hours != null && a.newest_age_hours > 48) { status = 'PARTIAL'; warnings.push('Newest job is ' + a.newest_age_hours + 'h old; scrapers may be stale or blocked.'); }\n    if (a.missing_url) warnings.push(a.missing_url + ' job(s) have no usable URL.');\n    if (a.duplicates_removed) warnings.push(a.duplicates_removed + ' duplicate job(s) were removed.');\n  }\n} else if (scrape && scrape.success === false) {\n  stage = 'scrape'; status = 'FAILED';\n  warnings.push('Backend reported scrape success=false (at least one spider failed). Its message field is not trusted.');\n} else if (!health || health.status !== 'ok') {\n  stage = 'health_check'; status = 'FAILED';\n  warnings.push('API health check failed; scrapers were not started.');\n} else {\n  stage = 'scrape'; status = 'FAILED';\n  const detail = (input.error && input.error.message) || input.message || '';\n  warnings.push('Scrape request failed or timed out.' + (detail ? ' ' + String(detail).slice(0, 300) : ''));\n}\nif (health && health.database_connected === false) warnings.push('API reports database_connected=false.');\nconst started = config.started_at ? Date.parse(config.started_at) : NaN;\nreturn [{ json: {\n  status, stage,\n  message: status === 'SUCCESS' ? 'Scraping, DB sync and analytics completed with usable fresh data.'\n    : status === 'PARTIAL' ? 'Pipeline completed with warnings; check the warnings list.'\n    : 'Pipeline failed at stage: ' + stage,\n  run_id: config.run_id || null,\n  started_at: config.started_at || null,\n  finished_at: new Date().toISOString(),\n  duration_ms: Number.isFinite(started) ? Date.now() - started : null,\n  scrape_result: scrape ? { success: scrape.success ?? null, platforms: scrape.platforms || null, target: scrape.target || null } : null,\n  audit: auditNode ? auditNode.audit : null,\n  analytics_summary: auditNode ? auditNode.analytics_summary : null,\n  platforms_distribution: auditNode ? auditNode.platforms_distribution : [],\n  top_demanded_skills: auditNode ? auditNode.top_demanded_skills : [],\n  newest_jobs: auditNode ? auditNode.newest_jobs : [],\n  warnings\n}}];\n"
+      },
+      "id": "d1c59f74-aa9b-4a39-8290-d5ea62b7e386",
+      "name": "5. Pipeline Summary (Honest Status)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (CV Upload)": {
+      "main": [
+        [
+          {
+            "node": "Validate & Normalize CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Normalize CV": {
+      "main": [
+        [
+          {
+            "node": "Is CV Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is CV Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Extract Skills from CV (AI & Parser)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: Invalid Request (400)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Skills from CV (AI & Parser)": {
+      "main": [
+        [
+          {
+            "node": "Format Profile & Matches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare CV Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare CV Error Response": {
+      "main": [
+        [
+          {
+            "node": "Respond: CV Processing Failed (502)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Profile & Matches": {
+      "main": [
+        [
+          {
+            "node": "Get Live Rank (Optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Live Rank (Optional)": {
+      "main": [
+        [
+          {
+            "node": "Prepare Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Webhook Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook (Success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Pipeline Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger (كل 6 ساعات)": {
+      "main": [
+        [
+          {
+            "node": "Pipeline Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pipeline Config": {
+      "main": [
+        [
+          {
+            "node": "Health Check (API Status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health Check (API Status)": {
+      "main": [
+        [
+          {
+            "node": "1. Run Scrapers & Sync DB",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "5. Pipeline Summary (Honest Status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Run Scrapers & Sync DB": {
+      "main": [
+        [
+          {
+            "node": "Was Scrape Successful?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "5. Pipeline Summary (Honest Status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was Scrape Successful?": {
+      "main": [
+        [
+          {
+            "node": "2. Fetch Unified Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "5. Pipeline Summary (Honest Status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Fetch Unified Jobs": {
+      "main": [
+        [
+          {
+            "node": "3. Get Market Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Get Market Analytics": {
+      "main": [
+        [
+          {
+            "node": "4. Normalize & Audit Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Normalize & Audit Jobs": {
+      "main": [
+        [
+          {
+            "node": "5. Pipeline Summary (Honest Status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 600,
+    "timezone": "Africa/Cairo",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "tags": [
+    {
+      "name": "Unstuck",
+      "id": "unstuck-tag"
+    },
+    {
+      "name": "v2",
+      "id": "v2-tag"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

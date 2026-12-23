@@ -1,0 +1,30 @@
+# Secrets — never commit real values
+.env
+.env.*
+!.env.example
+
+# Dependencies & build output
+node_modules/
+dist/
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Local data & runtime
+*.db
+*.sqlite3
+.n8n/
+postgres_data/
+*.log
+Scraping/scraper/Scrapers/output/*.json
+
+# Large binaries
+cloudflared.exe
+
+# OS
+.DS_Store
+Thumbs.db
