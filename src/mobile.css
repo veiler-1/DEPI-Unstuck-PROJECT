@@ -1,128 +1,263 @@
-/* Mobile responsiveness overrides — imported last, desktop untouched */
-@media (max-width: 768px) {
-  html, body, #root { max-width: 100vw; overflow-x: hidden !important; }
-  *, *::before, *::after { box-sizing: border-box; }
-  img, video, canvas, svg { max-width: 100% !important; height: auto; }
-  body { font-size: 15px; -webkit-text-size-adjust: 100%; }
+/* ==========================================================================
+   Unstuck — Responsive, mobile-first layer (imported LAST in main.jsx)
 
-  /* Header */
-  .main-header { padding: 10px 14px !important; gap: 8px !important; flex-wrap: nowrap !important; }
-  .main-header .nav-links, .main-header nav.desktop-nav, .desktop-nav { display: none !important; }
-  .brand-wrapper { min-width: 0; flex: 1; overflow: hidden; }
-  .mobile-menu-drawer { width: min(86vw, 340px) !important; max-width: 86vw !important; }
+   Structure (mobile-first):
+     1. BASE (no media query) = phone layout: single column, fluid type
+        with clamp(), 16px gutters, stacked cards/nav, full-width CTAs,
+        48px touch targets. Specific, real class names only, so every
+        property set here can be progressively enhanced / restored below.
+     2. SAFETY NET @media (max-width: 1024px): generic attribute-selector
+        guards (unknown grids/cards/modals/tables) that guarantee no
+        horizontal scroll on phones/tablets with zero desktop impact.
+     3. min-width 640px / 768px / 1024px: progressive enhancement
+        (2-column grids, row CTAs, wider gutters, larger artwork).
+     4. @media (min-width: 1025px) RESET: restores the original desktop
+        values from styles.css / design-system.css for every base rule,
+        so the desktop design does not regress.
+   ========================================================================== */
 
-  /* Layout containers */
-  [class*="container"], [class*="wrapper"], main, section { max-width: 100% !important; }
-  section, .hero-story-section, .hero-universe-section { padding-left: 16px !important; padding-right: 16px !important; }
-  .hero-story-container, .hero-content { grid-template-columns: 1fr !important; gap: 24px !important; padding: 24px 0 !important; }
+/* --------------------------------------------------------------------------
+   1. BASE — phone first (applies at every width until enhanced below)
+   -------------------------------------------------------------------------- */
+:root {
+  --mf-gutter: 16px;
+  --mf-radius: 16px;
+  --mf-touch: 48px;
+}
 
-  /* Hero typography */
-  .hero-main-title, .hero-headline, h1 { font-size: clamp(1.9rem, 9vw, 2.6rem) !important; line-height: 1.15 !important; overflow-wrap: break-word; }
-  h2 { font-size: clamp(1.4rem, 6.5vw, 1.9rem) !important; line-height: 1.25 !important; }
-  h3 { font-size: 1.1rem !important; }
-  .hero-supporting-text, .hero-subtitle { font-size: 1rem !important; line-height: 1.6 !important; }
-  .hero-badge-pill, .hero-concept-pill { max-width: 100%; white-space: normal !important; text-align: center; }
+*, *::before, *::after { box-sizing: border-box; }
 
-  /* Buttons & CTAs full width */
-  .hero-cta-button-group, .hero-cta-group { flex-direction: column !important; width: 100%; gap: 12px !important; }
-  .hero-cta-button-group > *, .hero-cta-group > *, .btn-primary-universe, .btn-secondary-story { width: 100% !important; justify-content: center; text-align: center; }
-  button, a[class*="btn"] { min-height: 44px; }
+html, body, #root { max-width: 100%; }
+/* `clip` (unlike hidden) does not break position: sticky header */
+html, body { overflow-x: clip; }
+body {
+  font-size: 15.5px;
+  line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 
-  /* Hero artwork / floating cards */
-  .hero-story-canvas-column, .hero-artwork-canvas, .hero-character-box, .hero-character-3d-wrap { width: 100% !important; max-width: 100% !important; min-height: 0 !important; }
-  .hero-ambient-ring, .radar-ring-2, .radar-ring-3, .radar-ring-4 { max-width: 92vw !important; max-height: 92vw !important; }
-  .hero-character-status-badge { position: static !important; margin: 8px auto; }
-  .story-step-pills { flex-wrap: wrap !important; justify-content: center; }
-  .supported-tags { flex-wrap: wrap !important; }
+/* Fluid media — never wider than its column */
+img, video, canvas, svg, iframe { max-width: 100%; height: auto; }
 
-  /* All grids single column */
+/* Fluid type scale (caps = desktop sizes, reached naturally on wide screens) */
+h1 { font-size: clamp(1.85rem, 8.5vw, 2.4rem); line-height: 1.2; overflow-wrap: break-word; }
+h2 { font-size: clamp(1.35rem, 6vw, 2rem); line-height: 1.3; overflow-wrap: break-word; }
+h3 { font-size: 1.08rem; line-height: 1.35; }
+p { line-height: 1.65; }
+.hero-main-title { font-size: clamp(1.9rem, 9vw, 3.25rem); line-height: 1.12; }
+.clean-page-title { font-size: clamp(1.5rem, 7vw, 1.875rem); }
+.hero-supporting-text { font-size: 1rem; line-height: 1.65; }
+
+/* Header — compact phone bar; desktop nav already hidden <900px upstream,
+   mobile toggle already shown <900px upstream */
+.main-header {
+  min-height: 60px !important;
+  padding: 0 var(--mf-gutter) !important;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.brand-wrapper { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.header-actions, .auth-header-action-group, .guest-header-action-group {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+}
+.main-header button { min-height: 44px; min-width: 44px; }
+.mobile-menu-drawer { max-width: 100vw; }
+.mobile-nav-item { min-height: var(--mf-touch); display: flex; align-items: center; }
+
+/* Page shell — 16px gutters, safe-area aware */
+.main-viewport-content {
+  padding: 20px var(--mf-gutter) calc(48px + env(safe-area-inset-bottom));
+}
+section { padding-left: var(--mf-gutter); padding-right: var(--mf-gutter); }
+.hero-story-section { padding: 28px var(--mf-gutter) 20px; }
+
+/* Hero — stacked, centered, artwork below copy */
+.hero-story-container {
+  grid-template-columns: 1fr;
+  gap: 24px;
+  text-align: center;
+}
+.hero-copy-column { min-width: 0; }
+.hero-badge-pill { max-width: 100%; white-space: normal; text-align: center; }
+.hero-supporting-text { max-width: 34em; margin-left: auto; margin-right: auto; }
+.hero-story-canvas-column, .hero-character-box {
+  width: 100%; max-width: 280px; min-height: 0;
+  margin-left: auto; margin-right: auto; order: 2;
+}
+.hero-ambient-ring { max-width: 92vw; max-height: 92vw; }
+.hero-character-status-badge { position: static; margin: 8px auto; }
+.hero-supported-platforms-bar { justify-content: center; }
+
+/* CTAs — full-width stacked on phone */
+.hero-cta-button-group, .final-cta-button-row {
+  flex-direction: column; align-items: stretch; gap: 10px; width: 100%;
+}
+.hero-cta-button-group > *, .final-cta-button-row > *,
+.btn-primary-universe, .btn-secondary-story {
+  width: 100%; min-height: var(--mf-touch);
+  justify-content: center; text-align: center;
+}
+button, a[class*="btn"] { min-height: 44px; }
+
+/* Opportunities — single-column job feed */
+.clean-opportunities-grid { grid-template-columns: 1fr; gap: 14px; }
+.clean-job-card { padding: 18px; border-radius: var(--mf-radius); min-width: 0; }
+.clean-job-title { font-size: 17px; line-height: 1.4; overflow-wrap: break-word; }
+.clean-job-skills-row, .clean-card-platform-row, .clean-card-footer {
+  display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center;
+}
+.clean-job-budget, .budget-amount { font-weight: 700; white-space: nowrap; }
+.opp-compact-filter-bar { flex-direction: column; align-items: stretch; }
+.opp-search-bar-clean, .opp-search-input, .filter-select { width: 100%; min-height: var(--mf-touch); }
+.opp-category-scroll-container { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+
+/* Chips / pills / tags wrap tidily */
+[class*="chip"], [class*="pill"], [class*="tag"], [class*="badge"] {
+  white-space: normal; overflow-wrap: break-word;
+}
+.supported-tags, .story-step-pills, .clean-job-skills-row {
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+
+/* Forms — 16px inputs prevent iOS zoom-on-focus */
+input, select, textarea {
+  width: 100%; max-width: 100%;
+  font-size: 16px; min-height: var(--mf-touch);
+  border-radius: 12px; padding: 12px 14px;
+}
+textarea { min-height: 110px; }
+form { width: 100%; max-width: 100%; }
+form button[type="submit"] { width: 100%; min-height: var(--mf-touch); }
+label { display: block; margin-bottom: 6px; }
+
+/* Long content never forces horizontal scroll */
+p, span, a, li, td, th { overflow-wrap: break-word; }
+pre, code { white-space: pre-wrap; word-break: break-word; max-width: 100%; overflow-x: auto; }
+
+/* Footer — stacked, safe-area aware */
+footer, .main-footer {
+  padding: 32px var(--mf-gutter) calc(28px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+   2. SAFETY NET — generic guards for phone + tablet only (<=1024px).
+      Attribute selectors catch grids/cards/modals whose exact desktop
+      values are unknown, so they must never leak into desktop.
+   -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  [class*="container"], [class*="wrapper"], main { max-width: 100% !important; }
   [class*="grid"], [class*="cards"], [class*="columns"] { grid-template-columns: 1fr !important; }
   [class*="card"] { width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
   [class*="row"] { flex-wrap: wrap !important; }
-
-  /* Forms */
-  input, select, textarea { width: 100% !important; max-width: 100% !important; font-size: 16px !important; }
-  form { width: 100% !important; max-width: 100% !important; padding: 20px 16px !important; }
-
-  /* Tables scroll */
+  [class*="section"], [class*="panel"] {
+    padding-left: var(--mf-gutter) !important;
+    padding-right: var(--mf-gutter) !important;
+  }
+  [class*="stats"], [class*="metrics"] {
+    display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 12px !important;
+  }
+  /* Tables scroll inside their own box */
   table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   thead, tbody, tr { min-width: 520px; }
-
-  /* Modals / drawers / dropdowns */
-  [class*="modal"], [class*="drawer"], [class*="dropdown"], [class*="popover"] { max-width: 94vw !important; }
+  /* Overlays always fit the viewport */
+  [class*="modal"], [class*="drawer"], [class*="dropdown"], [class*="popover"] {
+    max-width: 94vw !important;
+  }
   .notifications-drawer { width: min(92vw, 360px) !important; }
-
-  /* No nowrap overflow, long words wrap */
-  p, span, a, li, td, th { overflow-wrap: break-word; }
-  [class*="title"], [class*="headline"] { overflow-wrap: break-word; }
-  pre, code { white-space: pre-wrap !important; word-break: break-word; max-width: 100%; overflow-x: auto; }
-
-  /* Padding reductions */
-  [class*="section"], [class*="panel"], [class*="card"] { padding-left: 16px !important; padding-right: 16px !important; }
-  footer, .main-footer { padding: 24px 16px !important; text-align: center; }
-  footer [class*="grid"], footer [class*="columns"] { grid-template-columns: 1fr !important; }
+  .profile-dropdown-card { width: min(240px, 94vw) !important; max-width: 94vw !important; }
+  .mobile-menu-drawer { max-width: 100vw !important; }
+  form { padding: 20px 16px !important; }
 }
 
-@media (max-width: 480px) {
-  body { font-size: 14.5px; }
-  section, .hero-story-section, .hero-universe-section { padding-left: 12px !important; padding-right: 12px !important; }
-  .hero-main-title, .hero-headline, h1 { font-size: clamp(1.65rem, 9.5vw, 2.1rem) !important; }
-  .main-header { padding: 8px 10px !important; }
-  .hero-supported-platforms-bar { flex-direction: column !important; align-items: flex-start !important; gap: 8px !important; }
-  [class*="stats"], [class*="metrics"] { grid-template-columns: 1fr 1fr !important; }
-  .platform-tag { font-size: 0.8rem !important; padding: 6px 10px !important; }
-  button, a[class*="btn"] { width: auto; }
-  .hero-cta-button-group > *, form button[type="submit"] { width: 100% !important; }
+/* --------------------------------------------------------------------------
+   3. PROGRESSIVE ENHANCEMENT — min-width breakpoints
+   -------------------------------------------------------------------------- */
+
+/* >=640px: large phones / small tablets */
+@media (min-width: 640px) {
+  :root { --mf-gutter: 20px; }
+  .hero-cta-button-group, .final-cta-button-row {
+    flex-direction: row; align-items: center; width: auto;
+  }
+  .hero-cta-button-group > *, .final-cta-button-row > *,
+  .btn-primary-universe, .btn-secondary-story { width: auto; }
+  form button[type="submit"] { width: auto; }
+  .opp-compact-filter-bar { flex-direction: row; align-items: flex-end; }
+  .opp-search-bar-clean { flex: 1 1 240px; width: auto; }
+  .filter-select { width: auto; }
+  .hero-story-canvas-column, .hero-character-box { max-width: 340px; }
+  footer, .main-footer { text-align: left; }
 }
 
-/* ===== Mobile polish: tidy, organized layout ===== */
-@media (max-width: 768px) {
-  body { font-size: 15.5px; line-height: 1.6; }
-  main { padding-bottom: calc(24px + env(safe-area-inset-bottom)) !important; }
-  section, [class*="section"] { padding-top: 40px !important; padding-bottom: 40px !important; padding-left: 16px !important; padding-right: 16px !important; }
-  [class*="container"], [class*="wrapper"] { padding-left: 16px !important; padding-right: 16px !important; margin-left: auto !important; margin-right: auto !important; }
-
-  h1, .hero-main-title, .hero-headline { font-size: clamp(1.85rem, 8.5vw, 2.4rem) !important; line-height: 1.2 !important; margin: 0 0 14px !important; letter-spacing: -0.01em; }
-  h2 { font-size: clamp(1.35rem, 6vw, 1.75rem) !important; line-height: 1.3 !important; margin: 0 0 12px !important; }
-  h3 { font-size: 1.08rem !important; line-height: 1.35 !important; margin: 0 0 8px !important; }
-  p { line-height: 1.65 !important; margin-bottom: 12px; }
-
-  .main-header { height: 60px !important; min-height: 60px !important; padding: 0 16px !important; align-items: center !important; }
-  .main-header button { min-height: 44px !important; min-width: 44px; }
-
-  .hero-story-container, .hero-content, [class*="hero"] [class*="container"] { text-align: center !important; align-items: center !important; gap: 20px !important; padding-top: 28px !important; padding-bottom: 28px !important; }
-  .hero-supporting-text, .hero-subtitle { max-width: 34em; margin-left: auto !important; margin-right: auto !important; }
-  .hero-story-canvas-column, .hero-artwork-canvas, .hero-character-box, .hero-character-3d-wrap { max-width: 280px !important; margin-left: auto !important; margin-right: auto !important; order: 2; }
-  .hero-cta-button-group, .hero-cta-group { gap: 10px !important; margin-top: 18px !important; }
-
-  [class*="card"] { padding: 18px !important; border-radius: 16px !important; border: 1px solid rgba(15, 23, 42, 0.08) !important; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important; margin-bottom: 14px; }
-  [class*="panel"] { padding: 18px !important; border-radius: 16px !important; }
-  [class*="grid"], [class*="cards"] { gap: 14px !important; }
-
-  button, a[class*="btn"], [class*="button"] { min-height: 48px !important; border-radius: 12px !important; padding: 12px 18px !important; font-size: 15px !important; }
-  input, select, textarea { min-height: 48px !important; border-radius: 12px !important; padding: 12px 14px !important; }
-  textarea { min-height: 110px !important; }
-  label { display: block; margin-bottom: 6px; font-weight: 600; }
-
-  [class*="chip"], [class*="pill"], [class*="tag"], [class*="badge"] { border-radius: 999px !important; padding: 6px 12px !important; font-size: 13px !important; line-height: 1.3 !important; white-space: normal !important; }
-  [class*="chips"], [class*="pills"], [class*="tags"], [class*="badges"], .supported-tags, .story-step-pills { display: flex !important; flex-wrap: wrap !important; gap: 8px !important; }
-
-  [class*="stats"], [class*="metrics"] { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 12px !important; }
-  [class*="stat"], [class*="metric"] { text-align: center !important; padding: 16px 10px !important; }
-
-  [class*="job"] [class*="title"], [class*="opportunit"] [class*="title"], [class*="project"] [class*="title"] { font-size: 17px !important; line-height: 1.4 !important; margin-bottom: 8px !important; }
-  [class*="meta"] { display: flex !important; flex-wrap: wrap !important; gap: 6px 12px !important; align-items: center !important; font-size: 13.5px !important; }
-  [class*="price"], [class*="budget"] { font-weight: 700 !important; white-space: nowrap; }
-
-  footer, .main-footer { padding: 32px 16px calc(28px + env(safe-area-inset-bottom)) !important; }
-  footer [class*="grid"], footer [class*="columns"] { gap: 20px !important; }
-  footer a { display: inline-block; padding: 6px 0; }
+/* >=768px: tablets */
+@media (min-width: 768px) {
+  :root { --mf-gutter: 24px; }
+  body { font-size: 16px; }
+  .main-header { min-height: 68px !important; padding: 0 24px !important; }
+  .hero-story-container {
+    grid-template-columns: 1.05fr 1fr; gap: 36px; text-align: left;
+  }
+  .hero-supporting-text { margin-left: 0; margin-right: 0; }
+  .hero-story-canvas-column, .hero-character-box { max-width: 100%; order: initial; }
+  .hero-supported-platforms-bar { justify-content: flex-start; }
+  .clean-opportunities-grid { grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .clean-job-card { padding: 22px; }
+  .main-viewport-content { padding: 24px 24px calc(64px + env(safe-area-inset-bottom)); }
 }
 
-@media (max-width: 480px) {
-  body { font-size: 15px; }
-  section, [class*="section"] { padding-top: 32px !important; padding-bottom: 32px !important; padding-left: 16px !important; padding-right: 16px !important; }
-  [class*="card"] { padding: 16px !important; border-radius: 14px !important; }
-  .hero-story-canvas-column, .hero-artwork-canvas, .hero-character-box, .hero-character-3d-wrap { max-width: 240px !important; }
-  [class*="stats"], [class*="metrics"] { gap: 10px !important; }
+/* >=1024px: small laptops — approach original desktop metrics */
+@media (min-width: 1024px) {
+  .main-header { min-height: 72px !important; padding: 0 32px !important; }
+  .hero-story-section { padding: 48px 32px 24px; }
+  .hero-story-container { gap: 48px; }
+  .clean-opportunities-grid { gap: 20px; }
+  .main-viewport-content { padding: 24px 24px 80px; }
+}
+
+/* --------------------------------------------------------------------------
+   4. DESKTOP RESET — >=1025px restores original styles.css /
+      design-system.css values for every base rule above.
+   -------------------------------------------------------------------------- */
+@media (min-width: 1025px) {
+  body { font-size: 16px; line-height: 1.5; }
+  h1 { font-size: 2em; line-height: normal; }
+  h2 { font-size: 1.5em; line-height: normal; }
+  h3 { font-size: 1.17em; line-height: normal; }
+  p { line-height: inherit; }
+  .hero-main-title { font-size: 52px; line-height: 1.08; }
+  .clean-page-title { font-size: 30px; }
+  .hero-supporting-text { font-size: inherit; line-height: inherit; max-width: none; }
+
+  .main-header { gap: normal; }
+  .brand-wrapper { flex: initial; overflow: visible; }
+  .main-header button { min-height: 0; min-width: 0; }
+  .mobile-nav-item { min-height: 0; display: block; }
+
+  section { padding-left: 0; padding-right: 0; }
+  .hero-story-container { text-align: left; }
+  .hero-badge-pill { white-space: nowrap; text-align: left; }
+  .hero-story-canvas-column, .hero-character-box {
+    width: auto; max-width: none; margin-left: 0; margin-right: 0;
+  }
+  .hero-ambient-ring { max-width: none; max-height: none; }
+  .hero-character-status-badge { margin: 10px 0 0; }
+
+  .hero-cta-button-group, .final-cta-button-row { gap: 14px; }
+  .btn-primary-universe, .btn-secondary-story { min-height: 0; }
+  button, a[class*="btn"] { min-height: 0; }
+
+  .clean-job-card { border-radius: var(--radius-md, 16px); }
+  .clean-job-title { font-size: inherit; line-height: inherit; }
+  .opp-search-input, .filter-select { min-height: 0; }
+
+  input, select, textarea {
+    width: auto; font-size: inherit; min-height: 0;
+    border-radius: initial; padding: initial;
+  }
+  textarea { min-height: 0; }
+  label { display: initial; margin-bottom: 0; }
+
+  footer, .main-footer { padding: initial; text-align: left; }
 }
