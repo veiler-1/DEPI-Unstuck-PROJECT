@@ -122,6 +122,30 @@ def run_scraper(spider="all"):
                        cwd=ROOT, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     return r.returncode == 0
 
+
+def _scrape_scheduler():
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    interval = float(os.environ.get("SCRAPE_INTERVAL_HOURS", "6")) * 3600
+    time.sleep(300)
+    while True:
+        try:
+            with ThreadPoolExecutor(max_workers=2) as ex:
+                list(ex.map(run_scraper, ["mostaql", "freelancer"]))
+            try:
+                from scrapers.database import sync_json_files_to_db
+                sync_json_files_to_db()
+            except Exception:
+                pass
+        except Exception:
+            pass
+        time.sleep(interval)
+
+
+if os.environ.get("ENVIRONMENT") == "production":
+    import threading
+    threading.Thread(target=_scrape_scheduler, daemon=True).start()
+
 @app.on_event("startup")
 def on_startup():
     try:
