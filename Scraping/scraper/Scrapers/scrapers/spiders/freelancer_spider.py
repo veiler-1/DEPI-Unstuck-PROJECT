@@ -18,7 +18,7 @@ class FreelancerSpider(scrapy.Spider):
     allowed_domains = ["freelancer.com"]
     output_filename = "freelancer_projects.json"
     # full_description=true guarantees complete, unabridged project details without proposals
-    start_urls = ["https://www.freelancer.com/api/projects/0.1/projects/active?limit=60&full_description=true&job_details=true"]
+    start_urls = ["https://www.freelancer.com/api/projects/0.1/projects/active?limit=200&full_description=true&job_details=true"]
     custom_settings = {"DOWNLOAD_DELAY": 0.5}
 
     def parse(self, response):

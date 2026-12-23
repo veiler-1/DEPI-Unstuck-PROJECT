@@ -60,13 +60,19 @@ def get_desc(response, job):
 
 class NafezlySpider(scrapy.Spider):
     name = "nafezly"
-    allowed_domains = ["nafezly.com"]
+    allowed_domains = ["nafezly.com", "www.nafezly.com"]
     output_filename = "nafezly_projects.json"
     start_urls = [
-        "https://nafezly.com/projects",
-        "https://nafezly.com/projects?page=2",
+        "https://www.nafezly.com/projects",
+        "https://www.nafezly.com/projects?page=2",
+        "https://www.nafezly.com/projects?page=3",
+        "https://www.nafezly.com/projects?page=4",
+        "https://www.nafezly.com/projects?page=5",
+        "https://www.nafezly.com/projects?page=6",
+        "https://www.nafezly.com/projects?page=7",
+        "https://www.nafezly.com/projects?page=8",
     ]
-    custom_settings = {"DOWNLOAD_DELAY": 0.5, "CONCURRENT_REQUESTS": 4}
+    custom_settings = {"DOWNLOAD_DELAY": 2, "CONCURRENT_REQUESTS": 1, "RETRY_TIMES": 3, "RETRY_HTTP_CODES": [403, 429, 500, 502, 503, 504], "DEFAULT_REQUEST_HEADERS": {"Accept": "text/html,application/xhtml+xml", "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8", "Referer": "https://www.nafezly.com/"}}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

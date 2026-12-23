@@ -20,6 +20,12 @@ class KhamsatSpider(scrapy.Spider):
     start_urls = [
         "https://khamsat.com/community/requests",
         "https://khamsat.com/community/requests?page=2",
+        "https://khamsat.com/community/requests?page=3",
+        "https://khamsat.com/community/requests?page=4",
+        "https://khamsat.com/community/requests?page=5",
+        "https://khamsat.com/community/requests?page=6",
+        "https://khamsat.com/community/requests?page=7",
+        "https://khamsat.com/community/requests?page=8",
     ]
     custom_settings = {
         "DOWNLOAD_DELAY": 0.5,

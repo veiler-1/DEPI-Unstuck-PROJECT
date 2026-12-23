@@ -28,6 +28,12 @@ class MostaqlSpider(scrapy.Spider):
     start_urls = [
         "https://mostaql.com/projects",
         "https://mostaql.com/projects?page=2",
+        "https://mostaql.com/projects?page=3",
+        "https://mostaql.com/projects?page=4",
+        "https://mostaql.com/projects?page=5",
+        "https://mostaql.com/projects?page=6",
+        "https://mostaql.com/projects?page=7",
+        "https://mostaql.com/projects?page=8",
     ]
     custom_settings = {"DOWNLOAD_DELAY": 0.5, "CONCURRENT_REQUESTS": 4}
 
