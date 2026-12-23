@@ -28,9 +28,11 @@ class KhamsatSpider(scrapy.Spider):
         "https://khamsat.com/requests?page=8",
     ]
     custom_settings = {
-        "DOWNLOAD_DELAY": 0.1,
-        "CONCURRENT_REQUESTS": 16,
-        "HTTPERROR_ALLOWED_CODES": [202],
+        "DOWNLOAD_DELAY": 1,
+        "CONCURRENT_REQUESTS": 4,
+        "RETRY_TIMES": 3,
+        "RETRY_HTTP_CODES": [202, 403, 429, 500, 502, 503, 504],
+        "DEFAULT_REQUEST_HEADERS": {"Accept": "text/html,application/xhtml+xml", "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8", "Referer": "https://khamsat.com/"},
     }
 
     def __init__(self, *args, **kwargs):
