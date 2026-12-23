@@ -626,7 +626,7 @@ export function App() {
           />
         )}
 
-        {isAuthenticated && activePage === 'admin-hub' && (
+        {isAuthenticated && activePage === 'admin-hub' && (userProfile?.email || '').toLowerCase() === 'am3365568@gmail.com' && (
           <AdminScraperHub
             onSimulateNotification={triggerTestNotification}
             onBack={handleGoBack}

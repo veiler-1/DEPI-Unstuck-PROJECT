@@ -30,6 +30,7 @@ export function Header({
   canGoBack = false,
   onGoBack
 }) {
+  const isAdmin = (userProfile?.email || '').toLowerCase() === 'am3365568@gmail.com';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
@@ -220,14 +221,7 @@ export function Header({
                     <Settings size={15} />
                     <span>Settings</span>
                   </button>
-                  <button
-                    type="button"
-                    className="dropdown-item-btn"
-                    onClick={() => handleNavClick('admin-hub')}
-                  >
-                    <ShieldCheck size={15} />
-                    <span>Admin Scraper Hub</span>
-                  </button>
+                  {isAdmin && (<button type="button" className="dropdown-item-btn" onClick={() => handleNavClick('admin-hub')}><ShieldCheck size={15} /><span>Admin Scraper Hub</span></button>)}
                   <button
                     type="button"
                     className="dropdown-item-btn"
@@ -345,13 +339,7 @@ export function Header({
                 >
                   Settings
                 </button>
-                <button
-                  type="button"
-                  className={`mobile-nav-item ${activePage === 'admin-hub' ? 'active' : ''}`}
-                  onClick={() => handleNavClick('admin-hub')}
-                >
-                  Admin Scraper Hub
-                </button>
+                {isAdmin && (<button type="button" className={`mobile-nav-item ${activePage === 'admin-hub' ? 'active' : ''}`} onClick={() => handleNavClick('admin-hub')}>Admin Scraper Hub</button>)}
                 <div className="mobile-menu-divider" />
                 <button
                   type="button"
