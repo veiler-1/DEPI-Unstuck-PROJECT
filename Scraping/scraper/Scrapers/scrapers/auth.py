@@ -324,7 +324,7 @@ def register_pending_user(full_name: str, email: str, password: str) -> Dict[str
                     cur.execute(
                         """
                         UPDATE users 
-                        SET full_name = %s, password_hash = %s, is_verified = FALSE 
+                        SET full_name = %s, password_hash = %s, is_verified = TRUE 
                         WHERE email = %s
                         """,
                         (clean_name, pwd_hash, clean_email)
@@ -333,7 +333,7 @@ def register_pending_user(full_name: str, email: str, password: str) -> Dict[str
                     cur.execute(
                         """
                         INSERT INTO users (full_name, email, password_hash, is_verified) 
-                        VALUES (%s, %s, %s, FALSE)
+                        VALUES (%s, %s, %s, TRUE)
                         """,
                         (clean_name, clean_email, pwd_hash)
                     )
@@ -354,23 +354,11 @@ def register_pending_user(full_name: str, email: str, password: str) -> Dict[str
     else:
         return _register_pending_user_sqlite(clean_name, clean_email, pwd_hash, hashed_otp, plain_otp, now, expires_at)
 
-    # Dispatch real email
-    sent, reason = send_real_email_otp(clean_email, clean_name, plain_otp)
-    if not sent:
-        return {
-            "success": True,
-            "message": "Verification code generated.",
-            "email": clean_email,
-            "dev_otp": plain_otp,
-            "smtp_notice": f"SMTP not configured ({reason}). Using dev OTP mode.",
-            "cooldown_seconds": OTP_RESEND_COOLDOWN_SECONDS
-        }
-
     return {
         "success": True,
-        "message": "Verification code sent to your email address.",
+        "message": "Account created.",
         "email": clean_email,
-        "cooldown_seconds": OTP_RESEND_COOLDOWN_SECONDS
+        "user": {"email": clean_email, "full_name": clean_name, "is_verified": True}
     }
 
 def _register_pending_user_sqlite(clean_name, clean_email, pwd_hash, hashed_otp, plain_otp, now, expires_at):
@@ -399,9 +387,9 @@ def _register_pending_user_sqlite(clean_name, clean_email, pwd_hash, hashed_otp,
                 pass
 
         if existing:
-            cur.execute("UPDATE users SET full_name = ?, password_hash = ?, is_verified = 0 WHERE email = ?", (clean_name, pwd_hash, clean_email))
+            cur.execute("UPDATE users SET full_name = ?, password_hash = ?, is_verified = 1 WHERE email = ?", (clean_name, pwd_hash, clean_email))
         else:
-            cur.execute("INSERT INTO users (full_name, email, password_hash, is_verified) VALUES (?, ?, ?, 0)", (clean_name, clean_email, pwd_hash))
+            cur.execute("INSERT INTO users (full_name, email, password_hash, is_verified) VALUES (?, ?, ?, 1)", (clean_name, clean_email, pwd_hash))
 
         cur.execute("UPDATE otp_verifications SET is_used = 1 WHERE email = ?", (clean_email,))
         cur.execute(
@@ -412,22 +400,11 @@ def _register_pending_user_sqlite(clean_name, clean_email, pwd_hash, hashed_otp,
     finally:
         conn.close()
 
-    sent, reason = send_real_email_otp(clean_email, clean_name, plain_otp)
-    if not sent:
-        return {
-            "success": True,
-            "message": "Verification code generated.",
-            "email": clean_email,
-            "dev_otp": plain_otp,
-            "smtp_notice": f"SMTP not configured ({reason}). Using dev OTP mode.",
-            "cooldown_seconds": OTP_RESEND_COOLDOWN_SECONDS
-        }
-
     return {
         "success": True,
-        "message": "Verification code sent to your email address.",
+        "message": "Account created.",
         "email": clean_email,
-        "cooldown_seconds": OTP_RESEND_COOLDOWN_SECONDS
+        "user": {"email": clean_email, "full_name": clean_name, "is_verified": True}
     }
 
 def resend_otp(email: str) -> Dict[str, Any]:
@@ -675,15 +652,6 @@ def authenticate_user(email: str, plain_password: str) -> Dict[str, Any]:
                 if not verify_password(plain_password, user["password_hash"]):
                     return {"success": False, "error": "Invalid email or password."}
 
-                if not user["is_verified"]:
-                    return {
-                        "success": False,
-                        "error": "Your email address is not verified yet. Verification is required before logging in.",
-                        "requires_verification": True,
-                        "email": clean_email,
-                        "full_name": user["full_name"]
-                    }
-
                 return {
                     "success": True,
                     "user": {
@@ -709,15 +677,6 @@ def _authenticate_user_sqlite(clean_email, plain_password):
 
         if not verify_password(plain_password, user["password_hash"]):
             return {"success": False, "error": "Invalid email or password."}
-
-        if not user["is_verified"]:
-            return {
-                "success": False,
-                "error": "Your email address is not verified yet. Verification is required before logging in.",
-                "requires_verification": True,
-                "email": clean_email,
-                "full_name": user["full_name"]
-            }
 
         return {
             "success": True,

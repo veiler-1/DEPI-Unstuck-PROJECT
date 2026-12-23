@@ -351,13 +351,16 @@ export function App() {
   };
 
   const handleStartVerification = (pendingInfo) => {
-    setPendingAuthUser(pendingInfo);
-    try {
-      localStorage.setItem('unstuck_pending_auth', JSON.stringify(pendingInfo));
-    } catch (e) {
-      console.warn('Could not store pending auth in localStorage', e);
-    }
-    setActivePage('verify-otp');
+    // OTP verification removed: account is active immediately after signup.
+    setIsAuthenticated(true);
+    setUserProfile(prev => ({
+      ...prev,
+      name: pendingInfo?.fullName || prev.name,
+      email: pendingInfo?.email || prev.email
+    }));
+    try { localStorage.removeItem('unstuck_pending_auth'); } catch {}
+    setActivePage('signal-today');
+    showToast(`Welcome aboard, ${pendingInfo?.fullName || ''}!`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
