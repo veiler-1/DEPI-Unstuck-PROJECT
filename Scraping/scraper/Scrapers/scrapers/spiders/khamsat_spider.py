@@ -28,8 +28,8 @@ class KhamsatSpider(scrapy.Spider):
         "https://khamsat.com/community/requests?page=8",
     ]
     custom_settings = {
-        "DOWNLOAD_DELAY": 0.5,
-        "CONCURRENT_REQUESTS": 4,
+        "DOWNLOAD_DELAY": 0.1,
+        "CONCURRENT_REQUESTS": 16,
         "HTTPERROR_ALLOWED_CODES": [202],
     }
 

@@ -700,7 +700,10 @@ async def scrape(
     spider = ", ".join(spiders_to_run)
 
     def _run_and_sync():
-        ok = all(run_scraper(s) for s in spiders_to_run)
+        from concurrent.futures import ThreadPoolExecutor
+        targets = list(PLATFORMS.keys()) if spiders_to_run == ["all"] else spiders_to_run
+        with ThreadPoolExecutor(max_workers=len(targets)) as ex:
+            ok = all(ex.map(run_scraper, targets))
         try:
             sync_json_files_to_db()
         except Exception:

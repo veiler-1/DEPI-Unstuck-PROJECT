@@ -35,7 +35,7 @@ class MostaqlSpider(scrapy.Spider):
         "https://mostaql.com/projects?page=7",
         "https://mostaql.com/projects?page=8",
     ]
-    custom_settings = {"DOWNLOAD_DELAY": 0.5, "CONCURRENT_REQUESTS": 4}
+    custom_settings = {"DOWNLOAD_DELAY": 0.1, "CONCURRENT_REQUESTS": 16}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
