@@ -46,6 +46,12 @@ PLATFORMS = {
     "freelancer": {"name": "Freelancer","file": "freelancer_projects.json"},
 }
 
+try:
+    from scrapers.database import sync_json_files_to_db as _seed_sync
+    _seed_sync()
+except Exception:
+    pass
+
 app = FastAPI(title="Freelance Scrapers API (PostgreSQL Upsert)", version="3.0")
 _allowed = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_allowed,

@@ -283,6 +283,8 @@ def sync_json_files_to_db(output_dir: Optional[str] = None) -> Dict[str, Any]:
         for platform_key, filename in files_map.items():
             path = os.path.join(output_dir, filename)
             if not os.path.exists(path):
+                path = os.path.join(ROOT_DIR, "seed", filename)
+            if not os.path.exists(path):
                 continue
             try:
                 with open(path, "r", encoding="utf-8") as f:
